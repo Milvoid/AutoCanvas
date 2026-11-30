@@ -79,16 +79,10 @@ const filtered = computed(() =>
   <article
     v-for="item in filtered"
     :key="item.key"
-    class="lesson-card working running-classroom"
+    class="lesson-card working"
   >
     <div class="section-head">
       <div>
-        <div class="lesson-meta">
-          <span class="kind-chip">{{
-            item.lecture.kind === "live" ? "◉ 直播课堂" : "▷ 回放处理"
-          }}</span
-          ><el-tag type="success">执行中</el-tag>
-        </div>
         <h2>{{ courseName(item.lecture.course_id) }}</h2>
         <p
           v-if="
@@ -158,9 +152,6 @@ const filtered = computed(() =>
   <ExecutionDetail :id="detailId" @close="detailId = null" />
 </template>
 <style scoped>
-.running-classroom {
-  padding: 0;
-}
 .classroom-facts {
   display: flex;
   flex-wrap: wrap;
@@ -203,9 +194,6 @@ dd {
   }
   .transcript-column {
     height: 480px;
-  }
-  .running-classroom {
-    padding: 0;
   }
 }
 </style>

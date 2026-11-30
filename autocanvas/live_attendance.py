@@ -9,6 +9,22 @@ from .execution import blocking
 from .attendance import LatestAttendance
 
 
+async def cancel_and_wait(tasks):
+    """Cancel children once and let their cleanup finish even if the owner is cancelled again."""
+    for task in tasks:
+        if not task.done() and not task.cancelling():
+            task.cancel()
+    cleanup = asyncio.gather(*tasks, return_exceptions=True)
+    cancelled = False
+    while not cleanup.done():
+        try:
+            await asyncio.shield(cleanup)
+        except asyncio.CancelledError:
+            cancelled = True
+    if cancelled:
+        raise asyncio.CancelledError
+
+
 class LiveAttendance:
     def __init__(self, store, root, resolve, client, *, reader=media.live_frames, detector_factory=QRDetector):
         self.store, self.root, self.resolve = store, root, resolve
@@ -51,9 +67,9 @@ class LiveAttendance:
         changed = asyncio.Event()
         state = {'course_id': lecture['course_id'], 'lecture_id': lecture['id'], 'view': str(source.view),
                  'last_frame': None, 'last_decode': None, 'decode_ms': None, 'superseded': 0, 'status': 'connecting'}
-        self.views[key] = state
         folder = self.root/'outputs'/lecture['course_id']/lecture['id']/'live'/'attendance'
         folder.mkdir(parents=True, exist_ok=True)
+        self.views[key] = state
 
         async def capture():
             nonlocal slot, sequence
@@ -93,12 +109,15 @@ class LiveAttendance:
 
         tasks = [asyncio.create_task(capture()), asyncio.create_task(decode())]
         try:
-            await asyncio.gather(*tasks)
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
         finally:
-            for task in tasks:task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
-            self.worker.latest.pop(key, None)
-            self.views.pop(key, None)
+            try:
+                await cancel_and_wait(tasks)
+            finally:
+                self.worker.latest.pop(key, None)
+                self.views.pop(key, None)
 
     async def lecture(self, lecture):
         protocol = 2  # Prefer HTTP-FLV; fall back to latest HLS segment on connection failure.
@@ -108,15 +127,16 @@ class LiveAttendance:
                 sources = await self.resolve(lecture, protocol)
                 if not sources:raise ValueError('No live sources')
                 tasks = [asyncio.create_task(self.observe(lecture, s, i)) for i,s in enumerate(sources)]
-                await asyncio.gather(*tasks)
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    task.result()
             except asyncio.CancelledError:
                 raise
             except Exception as error:
                 self.last_error = '直播扫码连接或解码异常，正在切换画面协议重连：'+type(error).__name__
                 protocol = 3 if protocol == 2 else 2
             finally:
-                for task in tasks:task.cancel()
-                await asyncio.gather(*tasks, return_exceptions=True)
+                await cancel_and_wait(tasks)
             await asyncio.sleep(2)
 
     async def run(self):
@@ -147,16 +167,16 @@ class LiveAttendance:
                     except (ValueError, KeyError):continue
                 for key in list(self.tasks):
                     if key not in wanted:
-                        self.tasks[key].cancel()
-                        await asyncio.gather(self.tasks.pop(key), return_exceptions=True)
+                        await cancel_and_wait([self.tasks.pop(key)])
                 for key, lecture in wanted.items():
                     if key not in self.tasks:
                         self.tasks[key] = asyncio.create_task(self.lecture(lecture))
                 await asyncio.sleep(1)
         finally:
+            tasks = [dispatcher, *self.tasks.values()]
             if warm:
-                warm.cancel()
-                await asyncio.gather(warm, return_exceptions=True)
-            for task in [dispatcher, *self.tasks.values()]:task.cancel()
-            await asyncio.gather(dispatcher, *self.tasks.values(), return_exceptions=True)
-            self.tasks.clear()
+                tasks.append(warm)
+            try:
+                await cancel_and_wait(tasks)
+            finally:
+                self.tasks.clear()

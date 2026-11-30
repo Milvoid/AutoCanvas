@@ -162,6 +162,93 @@ class AttendanceTests(unittest.IsolatedAsyncioTestCase):
         task.cancel();await asyncio.gather(task,return_exceptions=True)
         self.assertFalse(self.worker.latest)
 
+    async def test_lecture_cancellation_waits_for_all_observer_cleanup(self):
+        from autocanvas.live_attendance import LiveAttendance
+        from autocanvas.types import MediaSource
+
+        started = asyncio.Event()
+        closing = asyncio.Event()
+        release = asyncio.Event()
+        opened, closed = set(), set()
+        sources = [MediaSource('fixture', view=str(i)) for i in (1, 5)]
+
+        class Detector:
+            def detect_bytes(self, data):
+                return []
+
+        async def resolve(lecture, protocol):
+            return sources
+
+        async def reader(source):
+            try:
+                opened.add(source.view)
+                if len(opened) == len(sources):
+                    started.set()
+                yield b'frame'
+                await asyncio.Event().wait()
+            finally:
+                closing.set()
+                await release.wait()
+                closed.add(source.view)
+
+        observer = LiveAttendance(self.store, Path(self.tmp.name), resolve, self.client,
+                                  reader=reader, detector_factory=Detector)
+        task = asyncio.create_task(observer.lecture({'course_id': '10001', 'id': 'lecture'}))
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            task.cancel()
+            await asyncio.wait_for(closing.wait(), 2)
+            task.cancel()
+        finally:
+            release.set()
+            await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 2)
+        self.assertEqual(closed, {'1', '5'})
+        self.assertFalse(observer.views)
+        self.assertFalse(observer.worker.latest)
+
+    async def test_observer_failure_closes_other_views_before_retry(self):
+        from autocanvas.live_attendance import LiveAttendance
+        from autocanvas.types import MediaSource
+
+        started = asyncio.Event()
+        fail = asyncio.Event()
+        closed = asyncio.Event()
+
+        class Detector:
+            def detect_bytes(self, data):
+                return []
+
+        async def resolve(lecture, protocol):
+            return [MediaSource('fixture', view='1'), MediaSource('fixture', view='5')]
+
+        async def reader(source):
+            if source.view == '1':
+                await fail.wait()
+                raise RuntimeError('fixture disconnected')
+            try:
+                yield b'frame'
+                started.set()
+                await asyncio.Event().wait()
+            finally:
+                closed.set()
+
+        observer = LiveAttendance(self.store, Path(self.tmp.name), resolve, self.client,
+                                  reader=reader, detector_factory=Detector)
+        task = asyncio.create_task(observer.lecture({'course_id': '10001', 'id': 'lecture'}))
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            fail.set()
+            await asyncio.wait_for(closed.wait(), 2)
+            for _ in range(100):
+                if not observer.views:
+                    break
+                await asyncio.sleep(.01)
+            self.assertFalse(observer.views)
+            self.assertFalse(observer.worker.latest)
+        finally:
+            task.cancel()
+            await asyncio.wait_for(asyncio.gather(task, return_exceptions=True), 2)
+
     async def test_http_response_validation_and_redaction(self):
         from aiohttp import web
         from aiohttp.test_utils import TestServer
@@ -210,3 +297,54 @@ class AttendanceTests(unittest.IsolatedAsyncioTestCase):
             frame=await asyncio.wait_for(anext(reader),5)
             self.assertEqual(QRDetector().detect_bytes(frame)[0]['content'],url())
         finally:await asyncio.wait_for(reader.aclose(),8)
+
+    async def test_live_frame_close_finishes_process_cleanup_when_cancelled(self):
+        from unittest.mock import patch
+        from autocanvas.media import live_frames
+        from autocanvas.types import MediaSource
+
+        stopping = asyncio.Event()
+        release = asyncio.Event()
+        eof = asyncio.Event()
+
+        class Pipe:
+            first = True
+
+            async def read(self, size):
+                if self.first:
+                    self.first = False
+                    return b'\xff\xd8fixture\xff\xd9'
+                await eof.wait()
+                return b''
+
+        class Process:
+            stdout = Pipe()
+            returncode = None
+
+        process = Process()
+
+        async def spawn(*args, **kwargs):
+            return process
+
+        async def stop(proc):
+            stopping.set()
+            try:
+                await release.wait()
+                proc.returncode = 0
+            finally:
+                eof.set()
+
+        with patch('autocanvas.media.asyncio.create_subprocess_exec', spawn), patch('autocanvas.media.stop', stop):
+            reader = live_frames(MediaSource('fixture'))
+            await anext(reader)
+            closing = asyncio.create_task(reader.aclose())
+            try:
+                await asyncio.wait_for(stopping.wait(), 2)
+                closing.cancel()
+                await asyncio.sleep(0)
+                closing.cancel()
+                self.assertFalse(closing.done())
+            finally:
+                release.set()
+                await asyncio.wait_for(asyncio.gather(closing, return_exceptions=True), 2)
+        self.assertEqual(process.returncode, 0)

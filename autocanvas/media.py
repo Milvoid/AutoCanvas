@@ -158,8 +158,20 @@ async def live_frames(source):
         async def drain():
             while await proc.stdout.read(65536):
                 pass
-        draining = asyncio.create_task(drain())
-        try:
-            await stop(proc)
-        finally:
-            await asyncio.gather(draining, return_exceptions=True)
+        async def cleanup():
+            draining = asyncio.create_task(drain())
+            try:
+                await stop(proc)
+            finally:
+                await asyncio.gather(draining, return_exceptions=True)
+
+        closing = asyncio.create_task(cleanup())
+        cancelled = False
+        while not closing.done():
+            try:
+                await asyncio.shield(closing)
+            except asyncio.CancelledError:
+                cancelled = True
+        closing.result()
+        if cancelled:
+            raise asyncio.CancelledError

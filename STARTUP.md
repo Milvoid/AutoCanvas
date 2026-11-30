@@ -230,6 +230,20 @@ curl --max-time 15 -I https://autocanvas.example.com/
 
 若使用代理的 fake-ip DNS，切换或重启代理后，隧道可能仍尝试连接过期的虚拟地址。对照连接日志与当前 DNS 结果，必要时重启 cloudflared 以重新解析。日志路径、metrics 端口及服务管理方式需按自己的部署调整。
 
+#### macOS LaunchDaemon 部署示例
+
+`ops/cloudflare/` 提供 Apple Silicon macOS 的可选部署配置，使用 Homebrew 安装的 cloudflared、HTTP/2、IPv4 及专用 `argotunnel.com` DNS。请确认网络允许访问 Cloudflare Tunnel 边缘节点，且已配置公网域名指向本机密码网关。安装器会备份并替换同名系统服务和 DNS 配置。
+
+将对应 Tunnel 的 token 保存到私有文件后，从项目根目录执行：
+
+```bash
+sudo /bin/sh ops/cloudflare/install.sh /path/to/private/token https://autocanvas.example.com/
+```
+
+token 和公网探测地址保存在 root 管理的 `/Library/Application Support/com.cloudflare.cloudflared/`。watchdog 每 60 秒检查本地 `/ready` 与公网 1033，连续三次失败后重启连接器，两次重启间隔至少 10 分钟。公网探测只将明确的 Cloudflare 1033 纳入失败计数；源站错误和普通网络超时由各自的故障排查流程处理。
+
+安装后验证 `/ready`、`/Library/Logs/com.cloudflare.cloudflared.err.log` 和公网密码页。对于该系统级部署，可用 `sudo launchctl kickstart -k system/com.cloudflare.cloudflared` 重启，watchdog 日志位于 `/Library/Logs/com.cloudflare.cloudflared.watchdog.log`。
+
 参考：[Cloudflare Tunnel 故障排查](https://developers.cloudflare.com/tunnel/troubleshooting/)。
 
 ### 问题 3: 访问网站显示旧版本或 404
