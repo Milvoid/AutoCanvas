@@ -3,12 +3,24 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from autocanvas.attendance import LatestAttendance, parse_code
+from unittest.mock import MagicMock
+from autocanvas.attendance import LatestAttendance, MobileLogin, parse_code
 from autocanvas.storage import Store
 
 
 def url(token='OLD', course='10001', history='history'):
     return f'https://mlearning.sjtu.edu.cn/lms/mobile2/forscan/?courseCode={course}&rollCallToken={token}&signHistoryId={history}'
+
+
+class MobileLoginTests(unittest.TestCase):
+    def test_login_uses_school_scan_entry(self):
+        factory = MagicMock()
+        session = factory.return_value.__enter__.return_value
+        session.get.return_value.url = 'https://mlearning.sjtu.edu.cn/lms/mobile/'
+        session.cookies.get.return_value = 'fixture-token'
+
+        self.assertEqual(MobileLogin(factory).login(), 'fixture-token')
+        session.get.assert_called_once_with('https://mlearning.sjtu.edu.cn/lms/mobile2/forscan/', timeout=15)
 
 
 class Client:
@@ -265,7 +277,7 @@ class AttendanceTests(unittest.IsolatedAsyncioTestCase):
         async def reply(request):
             self.assertEqual(request.headers['Authorization'],'fixture-token')
             return web.json_response(replies.pop(0))
-        app=web.Application();app.router.add_get('/lms-lti-rollcall-sjtu/sign/scan/{token}/{history}',reply)
+        app=web.Application();app.router.add_get('/lms-lti-rollcall-sjtu2/sign/scan/{token}/{history}',reply)
         server=TestServer(app);await server.start_server()
         try:
             with patch('autocanvas.attendance.HOST',str(server.make_url('')).rstrip('/')):
