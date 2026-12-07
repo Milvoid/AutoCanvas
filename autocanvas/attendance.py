@@ -41,9 +41,8 @@ class MobileLogin:
 
     def login(self):
         with self.session_factory() as session:
-            response = session.get('https://jaccount.sjtu.edu.cn/oauth2/authorize', params={
-                'client_id': 'pmZTZ9QZEAwXGLGheU99', 'response_type': 'code', 'scope': 'essential',
-                'redirect_uri': HOST+'/lms-auth-sjtu/auth/oauth2/mobile/callback'}, timeout=15)
+            # Let the school's scan entry point select the current OAuth callback.
+            response = session.get(HOST+'/lms/mobile2/forscan/', timeout=15)
             if urlsplit(response.url).hostname != 'mlearning.sjtu.edu.cn':
                 raise AuthenticationRequired('移动课堂需要重新登录')
             token = session.cookies.get('token', domain='mlearning.sjtu.edu.cn')
@@ -61,7 +60,7 @@ class MobileLogin:
     async def submit(self, code):
         # No redirect, automatic retry, cookie refresh, or arbitrary QR navigation here.
         # A broken connection may already have reached the server: record uncertainty.
-        url = HOST+'/lms-lti-rollcall-sjtu/sign/scan/'+code['token']+'/'+code['history']
+        url = HOST+'/lms-lti-rollcall-sjtu2/sign/scan/'+code['token']+'/'+code['history']
         async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(force_close=True),
                                         timeout=aiohttp.ClientTimeout(total=4)) as client:
             async with client.get(url, headers={'Authorization': self.token}, allow_redirects=False) as response:
