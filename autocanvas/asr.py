@@ -42,4 +42,11 @@ class Recognizer:
         if str(self.device).startswith('mps'):
             result.update(tensor_bytes=torch.mps.current_allocated_memory(),
                           driver_bytes=torch.mps.driver_allocated_memory())
+        elif str(self.device).split(':', 1)[0] == 'cuda':
+            # Measure the model's actual GPU; do not assume it is the current CUDA device.
+            device = self._model.model.device
+            result.update(device=str(device),
+                          tensor_bytes=torch.cuda.memory_allocated(device),
+                          reserved_bytes=torch.cuda.memory_reserved(device),
+                          peak_tensor_bytes=torch.cuda.max_memory_allocated(device))
         return result
