@@ -14,6 +14,7 @@ live_lead_seconds = 600
 # Drop oldest queued audio and record a gap if inference cannot keep up.
 live_queue_chunks = 100
 model = "Qwen/Qwen3-ASR-0.6B"
+# For NVIDIA on Linux, use "cuda:0" with a CUDA-enabled PyTorch wheel (docs/cuda-asr.md).
 device = "mps"
 asr_backend = "torch"
 # Apple Silicon low-memory option (install .[asr-mlx] and cache the model first):
