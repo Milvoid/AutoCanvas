@@ -40,8 +40,10 @@ class Settings:
             minimum = 0 if key in ('live_lead_seconds', 'keyword_debounce') else 1
             if type(value) is not int or not minimum <= value <= (65535 if key == 'port' else 31536000):
                 raise ValueError(f'{key}: 整数超出允许范围')
-        if self.asr_backend not in ('torch', 'mlx'):
-            raise ValueError('asr_backend: 必须为 torch/mlx')
+        if self.asr_backend not in ('torch', 'mlx', 'native'):
+            raise ValueError('asr_backend: 必须为 torch/mlx/native')
+        if self.asr_backend == 'native' and (self.device != 'cpu' or self.asr_dtype != 'auto'):
+            raise ValueError('native 转写需要 device=cpu、asr_dtype=auto')
         if self.asr_dtype not in ('auto', 'float32', 'float16', 'bfloat16'):
             raise ValueError('asr_dtype: 必须为 auto/float32/float16/bfloat16')
         if self.live_queue_chunks > 10000:

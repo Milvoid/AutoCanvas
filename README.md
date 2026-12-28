@@ -25,6 +25,10 @@ python -m autocanvas sync --assignments
 python -m autocanvas serve
 ```
 
+Linux CPU 可选用[原生 Qwen3-ASR](docs/native-asr.md)。在 `config.toml` 中配置后，使用 `python -m autocanvas --config config.toml serve` 启动。
+
+原生后端使用 Salvatore Sanfilippo（antirez）开发的 [qwen-asr](https://github.com/antirez/qwen-asr) 推理引擎（[MIT 许可](https://github.com/antirez/qwen-asr/blob/924694251d9e0f18e5d86bbd06aa3ab5f870002d/LICENSE)），模型由 [Qwen 团队](https://huggingface.co/Qwen/Qwen3-ASR-0.6B) 提供。
+
 已有登录会话时无需重复登录。服务默认绑定 `127.0.0.1:8080`。前台运行时 Ctrl+C 清理媒体子进程、保存进度；需要后台驻留可用 `tmux new -s auto-canvas-v2 'conda run --no-capture-output -n auto-canvas python -m autocanvas serve'`。
 
 ### 自动登录
