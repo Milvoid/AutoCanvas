@@ -17,6 +17,10 @@ model = "Qwen/Qwen3-ASR-0.6B"
 # For NVIDIA on Linux, use "cuda:0" with a CUDA-enabled PyTorch wheel (docs/cuda-asr.md).
 device = "mps"
 asr_backend = "torch"
+# Linux CPU Qwen3-ASR (see docs/native-asr.md):
+# asr_backend = "native"
+# device = "cpu"
+# model = "runtime/models/Qwen3-ASR-0.6B"
 # Apple Silicon low-memory option (install .[asr-mlx] and cache the model first):
 # asr_backend = "mlx"
 # model = "moona3k/mlx-qwen3-asr-0.6b-8bit"

@@ -195,6 +195,12 @@ async def main_async(args, settings):
 def main():
     args = parser().parse_args()
     settings = Settings.load(args.config, root=args.root)
+    if args.command == 'serve' and settings.asr_backend == 'native':
+        from .native_asr import prepare
+        try:
+            prepare(settings.model)
+        except (OSError, RuntimeError) as error:
+            raise SystemExit(str(error)) from error
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s %(message)s')
     try:
         asyncio.run(main_async(args, settings))

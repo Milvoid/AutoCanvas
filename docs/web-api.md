@@ -54,4 +54,4 @@
 
 作业自动同步使用独立 `assignment_interval`，默认 1800 秒（30 分钟），按课程保存派发时间；不受视频同步间隔影响。自动化暂停时暂停自动同步，手动请求仍可执行。`GET /api/assignments` 只读取已同步列表。
 
-ASR 设置包含 `asr_backend`（torch/mlx）、`asr_dtype`（auto/float32/float16/bfloat16）和 `asr_idle_seconds`（默认 120 秒）。后端、模型和精度在空闲时切换。模型从本地目录或预先准备的缓存加载；MLX 的量化位宽由模型文件决定。模型进程退出后，健康接口清除对应的进程与内存统计。
+ASR 设置包含 `asr_backend`（torch/mlx/native）、`asr_dtype`（auto/float32/float16/bfloat16）和 `asr_idle_seconds`（默认 120 秒）。后端、模型和精度在空闲时切换。模型从本地目录或预先准备的缓存加载；MLX 的量化位宽由模型文件决定。[原生 Qwen](native-asr.md) 仅支持 `device=cpu`、`asr_dtype=auto`。模型进程退出后，健康接口清除对应的进程与内存统计。

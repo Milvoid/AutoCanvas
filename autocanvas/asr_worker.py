@@ -9,6 +9,8 @@ def _serve(connection, options):
     backend = options.pop('backend', 'torch')
     if backend == 'mlx':
         from .mlx_asr import Recognizer
+    elif backend == 'native':
+        from .native_asr import Recognizer
     else:
         from .asr import Recognizer
     recognizer = Recognizer(**options)
